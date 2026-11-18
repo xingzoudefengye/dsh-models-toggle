@@ -1,0 +1,179 @@
+// 以官方 dsh-client-ui-settings-models 的 lib/client.js 为基线，重建 dsh-models-toggle 的客户端副本。
+//
+// 做四件事：
+//  1. CSS：在 modelRow 规则后插入开关样式（类名前缀自动取基线里的前缀）
+//  2. 类映射：补 modelSwitch / modelSwitchTrack / modelSwitchThumb
+//  3. ModelRow：在「删除模型」按钮前插入 role="switch" 的开关（仅 showEnabledToggle 时）
+//  4. 渲染处传 showEnabledToggle: true、文案 disableModel/enableModel、插件 id 改名
+import fs from 'node:fs'
+import path from 'node:path'
+
+const [baselinePath, outPath] = process.argv.slice(2)
+if (!baselinePath || !outPath) {
+  console.error('用法: node rebuild-client.mjs <官方 client.js> <输出 client.js>')
+  process.exit(1)
+}
+
+let src = fs.readFileSync(baselinePath, 'utf8')
+const failures = []
+const ok = (msg) => console.log(`✓ ${msg}`)
+const bad = (msg) => { failures.push(msg); console.log(`✗ ${msg}`) }
+
+// 1. 探测类名前缀（形如 zGbnIq_）
+const prefixMatch = src.match(/\.([A-Za-z0-9_]{6,10})_modelRow\{/)
+if (!prefixMatch) { bad('找不到 modelRow 的类名前缀'); }
+const prefix = prefixMatch?.[1] ?? ''
+if (prefix) ok(`类名前缀 = ${prefix}_`)
+
+// 2. 插入开关 CSS（紧跟 modelRow 规则之后）
+const cssBlock =
+  `.${prefix}_modelSwitch{box-sizing:border-box;border-radius:var(--dsw-radius-sm);height:28px;` +
+  `color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:none;` +
+  `justify-content:center;align-items:center;padding:0 4px;display:inline-flex}` +
+  `.${prefix}_modelSwitch:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}` +
+  `.${prefix}_modelSwitch:focus-visible{box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline:none}` +
+  `.${prefix}_modelSwitch:disabled{cursor:default;opacity:.4}` +
+  `.${prefix}_modelSwitchTrack{background:var(--dsw-alias-border-l2);width:34px;height:20px;` +
+  `transition:background-color .12s var(--ds-ease-in-out);border-radius:10px;flex:none;display:inline-block;position:relative}` +
+  `.${prefix}_modelSwitchTrack[data-on=true]{background:var(--dsw-alias-state-success-primary)}` +
+  `.${prefix}_modelSwitchThumb{background:#fff;width:14px;height:14px;transition:transform .12s var(--ds-ease-in-out);` +
+  `border-radius:50%;position:absolute;top:3px;left:3px}` +
+  `.${prefix}_modelSwitchTrack[data-on=true] .${prefix}_modelSwitchThumb{transform:translate(14px)}` +
+  // 开关多占一个网格项：带开关的行收窄模型 ID 列（1.4fr→1fr）并加一列，其余行布局不变
+  `.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto auto}` +
+  `@container ${prefix}_model-row (width<=440px){.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:auto minmax(0,1fr) auto auto auto}}`
+
+if (prefix) {
+  const anchor = `.${prefix}_modelRow{`
+  const at = src.indexOf(anchor)
+  if (at < 0) bad('CSS 中找不到 modelRow 规则')
+  else {
+    const close = src.indexOf('}', at) + 1
+    src = `${src.slice(0, close)}${cssBlock}${src.slice(close)}`
+    ok('已插入开关 CSS')
+  }
+}
+
+// 3. 类映射补三个键（插在 "modelRow": `...` 之后）
+{
+  const keyRe = new RegExp(('"modelRow":`' + prefix + '_modelRow`,').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const at = src.search(keyRe)
+  if (at < 0) bad('类映射里找不到 modelRow')
+  else {
+    const matched = src.match(keyRe)[0]
+    const insert =
+      `"modelRow":\`${prefix}_modelRow\`,` +
+      `"modelSwitch":\`${prefix}_modelSwitch\`,` +
+      `"modelSwitchThumb":\`${prefix}_modelSwitchThumb\`,` +
+      `"modelSwitchTrack":\`${prefix}_modelSwitchTrack\`,`
+    src = src.slice(0, at) + insert + src.slice(at + matched.length)
+    ok('已在类映射补三个开关类名')
+  }
+}
+
+// 4. ModelRow：在「删除模型」按钮前插入开关
+{
+  // 用 removeModel 的 aria-label 定位真正的「删除模型」按钮（推理档位的删除按钮用的是别的文案）
+  const removeModelIdx = src.indexOf('${t(`removeModel`)}')
+  if (removeModelIdx < 0) bad('找不到 removeModel 文案渲染处，无法插入开关')
+  else {
+    // 回退到该 button 的起始 ("(0,react_jsx_runtime.jsx)(`button`,{")
+    const jsxStart = src.lastIndexOf('(0,react_jsx_runtime.jsx)(`button`,{', removeModelIdx)
+    if (jsxStart < 0) bad('找不到删除按钮的 JSX 起点')
+    else {
+      const toggle =
+        'props.showEnabledToggle===!0?(0,react_jsx_runtime.jsxs)(`button`,{' +
+        'type:`button`,' +
+        'className:ModelsSection_module_css_default[`modelSwitch`],' +
+        'role:`switch`,' +
+        '"aria-checked":model.disabled!==!0,' +
+        'disabled,' +
+        'title:t(model.disabled===!0?`enableModel`:`disableModel`),' +
+        '"aria-label":`${t(model.disabled===!0?`enableModel`:`disableModel`)} ${String(position)}`,' +
+        'onClick:()=>{const next={...model};if(model.disabled===!0)delete next.disabled;else next.disabled=!0;props.onChange(next)},' +
+        'children:(0,react_jsx_runtime.jsx)(`span`,{' +
+        'className:ModelsSection_module_css_default[`modelSwitchTrack`],' +
+        '"data-on":model.disabled!==!0?!0:void 0,' +
+        '"aria-hidden":`true`,' +
+        'children:(0,react_jsx_runtime.jsx)(`span`,{className:ModelsSection_module_css_default[`modelSwitchThumb`]})})}) : null,'
+      src = `${src.slice(0, jsxStart)}${toggle}${src.slice(jsxStart)}`
+      ok('已在 ModelRow 插入启用开关')
+    }
+  }
+}
+
+// 5. 给 pi-ai 的 ModelListEditor 行传 showEnabledToggle
+{
+  const at = src.indexOf('inputField:`input`')
+  if (at < 0) bad('找不到 inputField:`input`，无法传 showEnabledToggle')
+  else {
+    const after = src.indexOf(',', at) + 1
+    src = `${src.slice(0, after)}showEnabledToggle:!0,${src.slice(after)}`
+    ok('已为 pi-ai 模型行传 showEnabledToggle')
+  }
+}
+
+// 5b. 被禁用的行整行置灰（与旧副本一致的视觉反馈）
+{
+  const anchor = 'className:ModelsSection_module_css_default[`modelEntry`],'
+  const at = src.indexOf(anchor)
+  if (at < 0) bad('找不到 modelEntry 的 className，无法加置灰样式')
+  else {
+    const insert = 'style:model.disabled===!0?{opacity:.55}:void 0,'
+    src = `${src.slice(0, at + anchor.length)}${insert}${src.slice(at + anchor.length)}`
+    ok('已为被禁用的模型行加置灰样式')
+  }
+}
+
+// 5c. 给 modelRow 打上「有开关」标记，供 CSS 选择附加列
+{
+  const anchor = '"data-expanded":props.expanded||void 0,'
+  const at = src.indexOf(anchor)
+  if (at < 0) bad('找不到 modelRow 的 data-expanded，无法加开关标记')
+  else {
+    const insert = '"data-enabled-toggle":props.showEnabledToggle===!0?!0:void 0,'
+    src = `${src.slice(0, at)}${insert}${src.slice(at)}`
+    ok('已为带开关的 modelRow 加 data-enabled-toggle 标记')
+  }
+}
+
+// 6. 文案（新版 bundle 用反引号模板字符串；两版写法都兼容）
+{
+  const quote = src.includes('removeModel:`Delete model`') ? '`' : '"'
+  const i18n = [
+    [`removeModel:${quote}Delete model${quote}`, `disableModel:${quote}Hide from selector${quote},enableModel:${quote}Show in selector${quote}`],
+    [`removeModel:${quote}删除模型${quote}`, `disableModel:${quote}在选择器中隐藏${quote},enableModel:${quote}在选择器中显示${quote}`],
+  ]
+  let added = 0
+  for (const [anchor, insert] of i18n) {
+    const at = src.indexOf(anchor)
+    if (at < 0) { console.log(`  跳过文案锚点（未找到）: ${anchor}`); continue }
+    src = `${src.slice(0, at + anchor.length)},${insert}${src.slice(at + anchor.length)}`
+    added += 1
+  }
+  if (added > 0) ok(`已补 ${added} 处开关文案（引号=${quote}）`)
+  else bad('未补任何开关文案')
+}
+
+// 7. 插件 id
+{
+  const before = src
+  for (const q of ['`', '"']) {
+    const from = `id:${q}@deepseek-ai/dsh-client-ui-settings-models${q}`
+    const to = `id:${q}dsh-models-toggle${q}`
+    if (src.includes(from)) { src = src.replace(from, to); break }
+  }
+  if (src === before) bad('未替换客户端插件 id')
+  else ok('已将插件 id 改为 dsh-models-toggle')
+}
+
+fs.mkdirSync(path.dirname(outPath), { recursive: true })
+fs.writeFileSync(outPath, src)
+console.log(`\n写入 ${outPath} (${src.length} 字节)`)
+
+if (failures.length > 0) {
+  console.log(`\n有 ${failures.length} 项失败，副本可能不完整：`)
+  for (const f of failures) console.log(`  - ${f}`)
+  process.exit(1)
+}
+console.log('\n全部补丁点应用成功')
