@@ -144,12 +144,15 @@ node scripts/smoke.mjs
 | 全局 npm 安装 | `$(npm root -g)/@deepseek-ai/dsh-client-ui-settings-models/lib/client.js` |
 | 官方桌面版 | `resources/app.asar` → `/dsh/node_modules/@deepseek-ai/dsh-client-ui-settings-models/lib/client.js` |
 
-生成步骤（换版后重做一遍，然后 `node scripts/smoke.mjs` + 重启手点验证）：
+换版后一键重建（`npm root -g` 指向正在用的 harness；若路径不同可显式传入官方 `client.js`）：
 
-1. 从上面任一处取出该 `lib/client.js`（asar 用只读解析脚本抽，不必装 `asar` 包）
-2. 参考本仓库 `reference/dsh-client-ui-settings-models.model-toggle.patch` 的 hunks（按 0.2.1-rc.2 生成），把开关加回 `ModelRow`（`role="switch"`、`aria-checked: model.disabled !== true`）和两处 i18n 文案
-3. CSS 用**规则级差异**合并：把「加了开关的 CSS」与「原版 CSS」逐条对比，只把新增规则接到副本末尾，并把类名前缀统一成目标 bundle 用的那一套（按字符串切片容易踩 `@media` 嵌套和转义引号）
-4. 文件顶部的客户端插件 `id` 改成 `dsh-models-toggle`，让它顶替官方那一份
+```bash
+npm run rebuild:client   # 自动找官方 client.js，重建 lib/client.js 并做语法检查
+npm run smoke            # host 半边回归测试
+# 重启 dsh web 后手点设置 → 模型，确认开关还在
+```
+
+重建脚本 `scripts/rebuild-client.mjs` 会识别基线里的类名前缀，自动插入开关 CSS、类名映射、`ModelRow` 开关、两处 i18n 文案和插件 `id`。已用 0.3.0-rc.2 官方客户端验证：新版把 `remote.session.modelCatalog` 改成了 `remote.models.catalog`，因为脚本整份复制新基线，无需手改。手动流程（脚本锚点失效时）仍可参考 `reference/dsh-client-ui-settings-models.model-toggle.patch` 的 hunks 处理 `ModelRow` 开关与文案。
 
 同样要留意 `lib/index.js`：它只依赖 `ctx.llm.listModels()` 和 `ctx.settings.describe()` 两个稳定接口，harness 升级一般不用改；`smoke.mjs` 就是它的回归测试。
 

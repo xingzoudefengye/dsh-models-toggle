@@ -1,7 +1,7 @@
 {
   "name": "dsh-models-toggle",
   "version": "0.1.0",
-  "description": "Enable/disable individual models in DSH Settings without deleting them: a switch on each pi-ai model row, hidden from model pickers when off.",
+  "description": "在 DSH 设置里单独启用/停用模型而不删除：每个 pi-ai 模型行带一个开关，停用后模型从选择器里隐藏。",
   "license": "MIT",
   "keywords": [
     "deepseek-harness",
@@ -39,7 +39,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "rebuild:client": "node scripts/update-from-harness.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "*"
