@@ -42,7 +42,10 @@ const cssBlock =
   // 开关多占一列：按官方布局「ID 1fr / 名称 1fr / 箭头 28px / 开关 auto / 删除 28px」，
   // 折叠态 modelSummary 跨前两列（1/3），不能多塞前置 auto 列，否则名称被挤窄、中间留白
   `.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px auto 28px}` +
-  `@container ${prefix}_model-row (width<=440px){.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:minmax(0,1fr) 28px auto 28px}}`
+  `@container ${prefix}_model-row (width<=440px){.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:minmax(0,1fr) 28px auto 28px}}` +
+  // 输入框行改为由左侧手柄拖拽排序：手柄常显、可点，左侧留出位置
+  `.${prefix}_modelGrip{opacity:1;pointer-events:auto;cursor:grab}` +
+  `.${prefix}_modelEntry:has(>.${prefix}_modelGrip) .${prefix}_modelRow{padding-left:16px}`
 
 if (prefix) {
   const anchor = `.${prefix}_modelRow{`
@@ -159,7 +162,7 @@ if (prefix) {
 }
 
 // 5e. 不采用 0.3.0 的折叠摘要：折叠态也直接显示 ID / 名称两个输入框（旧版样式），
-//     箭头只负责展开高级项；同时禁用行拖拽，避免干扰输入框选字
+//     箭头只负责展开高级项；拖拽排序改由左侧常显的手柄发起，避免在输入框里拖动选字时误触
 {
   const anchor = 'children:[props.expanded?'
   const at = src.indexOf(anchor)
@@ -169,12 +172,21 @@ if (prefix) {
     src = `${src.slice(0, at)}children:[!0?${src.slice(at + anchor.length)}`
     ok('已让模型行始终显示 ID / 名称两个输入框（旧版样式）')
   }
-  const dragAnchor = 'const draggable=!props.expanded&&!disabled;'
-  const dragAt = src.indexOf(dragAnchor)
-  if (dragAt < 0) bad('找不到 draggable 定义，无法禁用行拖拽')
+  // 行本身不再整个可拖（否则在输入框上拖动会误触发排序），拖拽事件仍由行上的 onDragStart 冒泡处理
+  const rowDragAnchor = 'draggable:draggable||void 0,onDragStart:'
+  const rowDragAt = src.indexOf(rowDragAnchor)
+  if (rowDragAt < 0) bad('找不到模型行的 draggable 属性')
+  else if (src.indexOf(rowDragAnchor, rowDragAt + rowDragAnchor.length) >= 0) bad('模型行 draggable 属性出现多次，无法安全替换')
   else {
-    src = `${src.slice(0, dragAt)}const draggable=!1;${src.slice(dragAt + dragAnchor.length)}`
-    ok('已禁用模型行拖拽')
+    src = `${src.slice(0, rowDragAt)}draggable:void 0,onDragStart:${src.slice(rowDragAt + rowDragAnchor.length)}`
+    ok('已把模型行的拖拽源从整行改为手柄')
+  }
+  const gripAnchor = 'className:ModelsSection_module_css_default[`modelGrip`],"aria-hidden":`true`,'
+  const gripAt = src.indexOf(gripAnchor)
+  if (gripAt < 0) bad('找不到 modelGrip 手柄，无法绑定拖拽')
+  else {
+    src = `${src.slice(0, gripAt + gripAnchor.length)}draggable:draggable||void 0,${src.slice(gripAt + gripAnchor.length)}`
+    ok('已给左侧手柄绑定拖拽')
   }
 }
 
