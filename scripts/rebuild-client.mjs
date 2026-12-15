@@ -158,6 +158,26 @@ if (prefix) {
   }
 }
 
+// 5e. 不采用 0.3.0 的折叠摘要：折叠态也直接显示 ID / 名称两个输入框（旧版样式），
+//     箭头只负责展开高级项；同时禁用行拖拽，避免干扰输入框选字
+{
+  const anchor = 'children:[props.expanded?'
+  const at = src.indexOf(anchor)
+  if (at < 0) bad('找不到 ModelRow 的折叠/展开分支，无法恢复双输入框')
+  else if (src.indexOf(anchor, at + anchor.length) >= 0) bad('ModelRow 折叠/展开锚点出现多次，无法安全替换')
+  else {
+    src = `${src.slice(0, at)}children:[!0?${src.slice(at + anchor.length)}`
+    ok('已让模型行始终显示 ID / 名称两个输入框（旧版样式）')
+  }
+  const dragAnchor = 'const draggable=!props.expanded&&!disabled;'
+  const dragAt = src.indexOf(dragAnchor)
+  if (dragAt < 0) bad('找不到 draggable 定义，无法禁用行拖拽')
+  else {
+    src = `${src.slice(0, dragAt)}const draggable=!1;${src.slice(dragAt + dragAnchor.length)}`
+    ok('已禁用模型行拖拽')
+  }
+}
+
 // 6. 文案（新版 bundle 用反引号模板字符串；两版写法都兼容）
 {
   const quote = src.includes('removeModel:`Delete model`') ? '`' : '"'
