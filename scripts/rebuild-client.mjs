@@ -148,6 +148,14 @@ if (prefix) {
     src = `${src.slice(0, at)}name.length===0||name===id?null:${src.slice(at + anchor.length)}`
     ok('已让折叠摘要在显示名与 ID 相同时去重')
   }
+  // 显示名用全角括号包起来，与主色的模型 ID 明显区分
+  const nameAnchor = 'modelSummaryName`],children:name'
+  const nameAt = src.indexOf(nameAnchor)
+  if (nameAt < 0) bad('找不到摘要里显示名的 children，无法加括号区分')
+  else {
+    src = `${src.slice(0, nameAt)}modelSummaryName\`],children:\`（\${name}）\`${src.slice(nameAt + nameAnchor.length)}`
+    ok('已给折叠摘要的显示名加括号区分')
+  }
 }
 
 // 6. 文案（新版 bundle 用反引号模板字符串；两版写法都兼容）
