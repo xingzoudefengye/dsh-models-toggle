@@ -138,6 +138,18 @@ if (prefix) {
   }
 }
 
+// 5d. 折叠摘要里显示名与模型 ID 相同时不再重复显示一遍（配置里 name 常写成 id）
+{
+  const anchor = 'name.length===0?null:'
+  const at = src.indexOf(anchor)
+  if (at < 0) bad('找不到摘要里的显示名渲染，无法去重')
+  else if (src.indexOf(anchor, at + anchor.length) >= 0) bad('摘要显示名锚点出现多次，无法安全去重')
+  else {
+    src = `${src.slice(0, at)}name.length===0||name===id?null:${src.slice(at + anchor.length)}`
+    ok('已让折叠摘要在显示名与 ID 相同时去重')
+  }
+}
+
 // 6. 文案（新版 bundle 用反引号模板字符串；两版写法都兼容）
 {
   const quote = src.includes('removeModel:`Delete model`') ? '`' : '"'
