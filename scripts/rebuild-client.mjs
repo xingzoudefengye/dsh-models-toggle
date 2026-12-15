@@ -39,9 +39,10 @@ const cssBlock =
   `.${prefix}_modelSwitchThumb{background:#fff;width:14px;height:14px;transition:transform .12s var(--ds-ease-in-out);` +
   `border-radius:50%;position:absolute;top:3px;left:3px}` +
   `.${prefix}_modelSwitchTrack[data-on=true] .${prefix}_modelSwitchThumb{transform:translate(14px)}` +
-  // 开关多占一个网格项：带开关的行收窄模型 ID 列（1.4fr→1fr）并加一列，其余行布局不变
-  `.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto auto}` +
-  `@container ${prefix}_model-row (width<=440px){.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:auto minmax(0,1fr) auto auto auto}}`
+  // 开关多占一列：按官方布局「ID 1fr / 名称 1fr / 箭头 28px / 开关 auto / 删除 28px」，
+  // 折叠态 modelSummary 跨前两列（1/3），不能多塞前置 auto 列，否则名称被挤窄、中间留白
+  `.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px auto 28px}` +
+  `@container ${prefix}_model-row (width<=440px){.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:minmax(0,1fr) 28px auto 28px}}`
 
 if (prefix) {
   const anchor = `.${prefix}_modelRow{`
