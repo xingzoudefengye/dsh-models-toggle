@@ -30,13 +30,14 @@ const llm = {
   },
 }
 
-let disposed = null
+const disposers = []
 const ctx = {
   llm,
   settings,
   effect(fn) {
-    disposed = fn()
-    return disposed
+    const dispose = fn()
+    disposers.push(dispose)
+    return dispose
   },
   logger() {
     return { warn() {}, info() {} }
@@ -68,7 +69,8 @@ assert.equal(restored.length, 2, '没有停用标记时应原样返回')
 settings.describe = () => [
   { ns: 'llm-pi-ai', value: { providers: { demo: { models: [{ id: 'hidden-me', disabled: true }] } } } },
 ]
-disposed?.()
+// apply() 会注册多个 effect，退出时逐个还原，避免只清理最后一个
+for (const dispose of disposers.reverse()) dispose?.()
 const afterDispose = await llm.listModels('demo')
 assert.equal(afterDispose.length, 2, 'dispose 后应恢复原行为')
 
