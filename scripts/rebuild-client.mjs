@@ -44,7 +44,9 @@ const cssBlock =
   `.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px auto 28px}` +
   `@container ${prefix}_model-row (width<=440px){.${prefix}_modelRow[data-enabled-toggle]{grid-template-columns:minmax(0,1fr) 28px auto 28px}}` +
   // 输入框行改为由左侧手柄拖拽排序：手柄常显、可点，左侧留出位置
-  `.${prefix}_modelGrip{opacity:1;pointer-events:auto;cursor:grab}` +
+  // 这条覆盖必须压过后面的原始 modelGrip 规则（同类优先级但更靠后），所以多带一层父类
+  `.${prefix}_modelEntry>.${prefix}_modelGrip{opacity:1;pointer-events:auto;cursor:grab}` +
+  `.${prefix}_modelGrip:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;border-radius:4px}` +
   `.${prefix}_modelEntry:has(>.${prefix}_modelGrip) .${prefix}_modelRow{padding-left:16px}`
 
 if (prefix) {
@@ -190,6 +192,35 @@ if (prefix) {
   }
 }
 
+// 5f. 0.3.0 的模型行删了旧版「手柄上下方向键移动」；把 onMove 接回 order 与手柄
+{
+  const orderAnchor = 'move(from,insertion>from?insertion-1:insertion);endDrag()}}})),listOpen'
+  const at = src.indexOf(orderAnchor)
+  if (at < 0) bad('找不到 useModelRows 的 order.onDrop，无法接回键盘排序')
+  else if (src.indexOf(orderAnchor, at + orderAnchor.length) >= 0) bad('order.onDrop 锚点出现多次，无法安全接回键盘排序')
+  else {
+    const insert = ',onMove:offset=>{const to=index+offset;if(to<0||to>=rows.length)return;move(index,to)}'
+    const closeAt = at + orderAnchor.indexOf('}}})),listOpen') + 1
+    src = `${src.slice(0, closeAt)}${insert}${src.slice(closeAt)}`
+    ok('已为模型行 order 接回 onMove（带首尾边界保护）')
+  }
+
+  const gripAt = src.indexOf('className:ModelsSection_module_css_default[`modelGrip`]')
+  const hiddenAnchor = '"aria-hidden":`true`,'
+  const hiddenAt = src.indexOf(hiddenAnchor, gripAt)
+  if (gripAt < 0 || hiddenAt < 0) bad('找不到 modelGrip 的 aria-hidden，无法加键盘排序')
+  else {
+    const keyHandler =
+      'role:`button`,tabIndex:0,' +
+      '"aria-label":`${t(`reorderModel`)} ${String(position)}`,' +
+      '"aria-keyshortcuts":`ArrowUp ArrowDown`,' +
+      '"aria-description":t(`reorderModelHelp`),' +
+      'onKeyDown:event=>{if(event.key!==`ArrowUp`&&event.key!==`ArrowDown`)return;event.preventDefault();event.stopPropagation();props.order.onMove(event.key===`ArrowUp`?-1:1)},'
+    src = `${src.slice(0, hiddenAt)}${keyHandler}${src.slice(hiddenAt + hiddenAnchor.length)}`
+    ok('已给左侧手柄加 role=button、tabIndex 与上下方向键排序')
+  }
+}
+
 // 6. 文案（新版 bundle 用反引号模板字符串；两版写法都兼容）
 {
   const quote = src.includes('removeModel:`Delete model`') ? '`' : '"'
@@ -206,6 +237,17 @@ if (prefix) {
   }
   if (added > 0) ok(`已补 ${added} 处开关文案（引号=${quote}）`)
   else bad('未补任何开关文案')
+
+  // 手柄的可访问名称与说明用旧版官方文案（0.3.0 把这两个键删了）
+  for (const [anchor, insert] of [
+    [`removeModel:${quote}Delete model${quote}`, `reorderModel:${quote}Reorder model${quote},reorderModelHelp:${quote}Drag to reorder, or use the up and down arrow keys.${quote}`],
+    [`removeModel:${quote}删除模型${quote}`, `reorderModel:${quote}调整模型顺序${quote},reorderModelHelp:${quote}拖动排序，或使用上下方向键调整顺序。${quote}`],
+  ]) {
+    if (src.includes(insert)) continue
+    const at = src.indexOf(anchor)
+    if (at < 0) bad(`找不到排序文案锚点 ${anchor}`)
+    else src = `${src.slice(0, at + anchor.length)},${insert}${src.slice(at + anchor.length)}`
+  }
 }
 
 // 7. 插件 id
